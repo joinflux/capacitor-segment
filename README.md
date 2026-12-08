@@ -22,8 +22,21 @@ and
 npx cap sync
 ```
 
+### iOS
+
+From 9.0.0 the iOS side uses [Analytics-Swift](https://github.com/segmentio/analytics-swift) and ships as a Swift package only. Analytics-Swift is not published to CocoaPods, so the app must install its Capacitor plugins with Swift Package Manager. Apps still on CocoaPods should stay on 8.x.x, where `npx cap sync` would otherwise fail with no podspec found.
+
+On the first launch after upgrading from 8.x.x, the plugin keeps the anonymousId, userId and traits that Analytics-iOS stored, and sends any events Analytics-iOS had queued but not delivered.
+
+Differences from 8.x.x on iOS:
+
+- `track` does not forward an `options` object. `TrackOptions` has never declared one; Android still forwards `options.integrations`.
+- Lifecycle events are the ones Analytics-iOS sent: Application Installed, Updated, Opened and Backgrounded.
+
 ### Versioning
 
+- Version 9.x.x will target Capacitor 8, with iOS through Swift Package Manager only (CocoaPods apps stay on 8.x.x)
+- Version 8.x.x will target Capacitor 8
 - Version 7.x.x will target Capacitor 7
 - Version 6.x.x will target Capacitor 6
 - Version 2.x.x will target Capacitor 5
