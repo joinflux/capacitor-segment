@@ -8,7 +8,7 @@ import Segment
 
     @objc public func initialize(key: String, trackLifecycle: Bool) {
         let configuration = Configuration(writeKey: key)
-            .trackApplicationLifecycleEvents(trackLifecycle)
+            .setTrackedApplicationLifecycleEvents(trackLifecycle ? .all : .none)
         analytics = Analytics(configuration: configuration)
     }
 
