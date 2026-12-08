@@ -1,6 +1,6 @@
 {
   "name": "@joinflux/capacitor-segment",
-  "version": "9.0.0",
+  "version": "9.0.0-alpha.0",
   "description": "A Capacitor plugin for Segment analytics",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
@@ -27,6 +27,9 @@
     "plugin",
     "native"
   ],
+  "publishConfig": {
+    "tag": "next"
+  },
   "scripts": {
     "verify": "npm run verify:ios && npm run verify:android && npm run verify:web",
     "verify:ios": "xcodebuild build -scheme JoinfluxCapacitorSegment -destination generic/platform=iOS",
