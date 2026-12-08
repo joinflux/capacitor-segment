@@ -18,6 +18,7 @@ let package = Package(
             name: "SegmentPlugin",
             dependencies: [
                 .product(name: "Capacitor", package: "capacitor-swift-pm"),
+                .product(name: "Cordova", package: "capacitor-swift-pm"),
                 .product(name: "Segment", package: "analytics-swift")
             ],
             path: "ios/Sources/SegmentPlugin")
