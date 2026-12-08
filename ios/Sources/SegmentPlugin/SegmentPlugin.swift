@@ -1,17 +1,26 @@
 import Foundation
 import Capacitor
 
-/**
- * Please read the Capacitor iOS Plugin Development Guide
- * here: https://capacitorjs.com/docs/plugins/ios
- */
 @objc(SegmentPlugin)
-public class SegmentPlugin: CAPPlugin {
-    private var initialized = false
-    private let implementation = Segment()
+public class SegmentPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "SegmentPlugin"
+    public let jsName = "Segment"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "initialize", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "identify", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "track", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "page", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise)
+    ]
+
+    // Static, as on Android: Capacitor creates a plugin instance per bridge, and
+    // a second Analytics with the same write key is a fatalError in
+    // Analytics-Swift.
+    private static var initialized = false
+    private static let implementation = SegmentClient()
 
     @objc func initialize(_ call: CAPPluginCall) {
-        if initialized == true {
+        if Self.initialized {
             call.resolve()
             return
         }
@@ -20,13 +29,13 @@ public class SegmentPlugin: CAPPlugin {
             return
         }
         let trackLifecycle = call.getBool("trackLifecycle", false)
-        implementation.initialize(key: key, trackLifecycle: trackLifecycle)
-        initialized = true
+        Self.implementation.initialize(key: key, trackLifecycle: trackLifecycle)
+        Self.initialized = true
         call.resolve()
     }
 
     @objc func identify(_ call: CAPPluginCall) {
-        if initialized != true {
+        if !Self.initialized {
             call.reject("Segment is not initialized")
             return
         }
@@ -35,13 +44,13 @@ public class SegmentPlugin: CAPPlugin {
             return
         }
 
-        let traits: Dictionary = call.getObject("traits") ?? [:]
-        implementation.identify(userId: userId, traits: traits)
+        let traits: [String: Any] = call.getObject("traits") ?? [:]
+        Self.implementation.identify(userId: userId, traits: traits)
         call.resolve()
     }
 
     @objc func track(_ call: CAPPluginCall) {
-        if initialized != true {
+        if !Self.initialized {
             call.reject("Segment is not initialized")
             return
         }
@@ -50,14 +59,13 @@ public class SegmentPlugin: CAPPlugin {
             return
         }
 
-        let properties: Dictionary = call.getObject("properties") ?? [:]
-        let options: Dictionary = call.getObject("options") ?? [:]
-        implementation.track(eventName: eventName, properties: properties, options: options)
+        let properties: [String: Any] = call.getObject("properties") ?? [:]
+        Self.implementation.track(eventName: eventName, properties: properties)
         call.resolve()
     }
 
     @objc func page(_ call: CAPPluginCall) {
-        if initialized != true {
+        if !Self.initialized {
             call.reject("Segment is not initialized")
             return
         }
@@ -66,17 +74,17 @@ public class SegmentPlugin: CAPPlugin {
             return
         }
 
-        implementation.page(pathname: pathname)
+        Self.implementation.page(pathname: pathname)
         call.resolve()
     }
 
     @objc func reset(_ call: CAPPluginCall) {
-        if initialized != true {
+        if !Self.initialized {
             call.reject("Segment is not initialized")
             return
         }
 
-        implementation.reset()
+        Self.implementation.reset()
         call.resolve()
     }
 }
