@@ -61,11 +61,23 @@ enum LegacyStorage {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Returns the anonymousId Analytics-iOS used, and removes it so that a later
-    /// `reset()` gets a new one.
-    static func takeAnonymousId() -> String? {
-        defer { remove(anonymousIdFile) }
-        return string(anonymousIdFile)
+    /// Returns the anonymousId Analytics-iOS used, or nil when there is none or
+    /// it can't be read yet (for example before the device's first unlock). It
+    /// leaves the file in place: `discardAnonymousId(savedAs:)` removes it once
+    /// Analytics-Swift has the ID.
+    static func anonymousId() -> String? {
+        string(anonymousIdFile)
+    }
+
+    /// Removes the anonymousId Analytics-iOS kept once Analytics-Swift has
+    /// taken it over. The file stays when it can't be read, so a launch before
+    /// the device's first unlock doesn't lose it, and when Analytics-Swift
+    /// holds a different ID, so nothing is deleted that it hasn't saved.
+    static func discardAnonymousId(savedAs current: String) {
+        guard let legacy = anonymousId(), legacy == current else {
+            return
+        }
+        remove(anonymousIdFile)
     }
 
     /// Deletes the user and traits Analytics-iOS kept, without identifying
@@ -141,11 +153,21 @@ enum LegacyStorage {
     }
 }
 
-/// Reuses the anonymousId Analytics-iOS kept, the first time Analytics-Swift
-/// asks for one. Analytics-Swift only asks when it has none stored, and on
-/// `reset()`.
+/// Reuses the anonymousId Analytics-iOS kept when Analytics-Swift asks for one
+/// while it starts up, which it only does when it has none stored. After
+/// `finishMigration()` it always makes a new ID, so `reset()` never brings the
+/// old one back.
 final class LegacyAnonymousId: AnonymousIdGenerator {
+    private var migrating = true
+
     func newAnonymousId() -> String {
-        LegacyStorage.takeAnonymousId() ?? UUID().uuidString
+        if migrating, let legacy = LegacyStorage.anonymousId() {
+            return legacy
+        }
+        return UUID().uuidString
+    }
+
+    func finishMigration() {
+        migrating = false
     }
 }
