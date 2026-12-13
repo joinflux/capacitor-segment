@@ -20,7 +20,7 @@ import Segment
             .setTrackedApplicationLifecycleEvents(trackLifecycle ? Self.lifecycleEvents : .none)
             .anonymousIdGenerator(LegacyAnonymousId())
         let analytics = Analytics(configuration: configuration)
-        LegacyStorage.migrateUser(to: analytics)
+        LegacyStorage.discardUser()
         LegacyStorage.flushQueue(writeKey: key)
         self.analytics = analytics
     }
