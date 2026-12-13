@@ -4,8 +4,9 @@ import Segment
 /// Carries state over from Analytics-iOS, which plugin 8.x and earlier used.
 /// Analytics-iOS kept it as files in Application Support, JSON in 4.x and plist
 /// before that. Analytics-Swift never reads them, so without this the first
-/// launch on 9.x would start a new anonymousId, forget the user and drop any
-/// events that were still queued.
+/// launch on 9.x would start a new anonymousId and drop any events that were
+/// still queued. The user it knew is not carried over: the app identifies the
+/// user again once it has verified them.
 enum LegacyStorage {
     private static let anonymousIdFile = "segment.anonymousId"
     private static let userIdFile = "segmentio.userId"
@@ -13,6 +14,13 @@ enum LegacyStorage {
     private static let queueFile = "segmentio.queue.plist"
     /// Analytics-iOS sent at most 100 events per batch.
     private static let batchSize = 100
+    /// Delay before the first retry of a batch Segment hasn't accepted. It
+    /// doubles on each retry, up to `maxRetryDelay`.
+    private static let firstRetryDelay: TimeInterval = 5
+    private static let maxRetryDelay: TimeInterval = 300
+    /// Retries per launch. A batch still undelivered after these stays on
+    /// disk for the next launch.
+    private static let maxRetries = 10
     private static let batchURL = URL(string: "https://api.segment.io/v1/batch")
 
     private static func url(_ name: String) -> URL? {
@@ -60,31 +68,34 @@ enum LegacyStorage {
         return string(anonymousIdFile)
     }
 
-    /// Identifies the user Analytics-iOS knew, with the traits it kept, when
-    /// Analytics-Swift has no user yet.
-    static func migrateUser(to analytics: Analytics) {
-        defer {
-            remove(userIdFile)
-            remove(traitsFile)
-        }
-        guard analytics.userId == nil, let userId = string(userIdFile) else {
-            return
-        }
-        let traits = read(traitsFile) as? [String: Any] ?? [:]
-        analytics.identify(userId: userId, traits: traits)
+    /// Deletes the user and traits Analytics-iOS kept, without identifying
+    /// them. Sending them would update the user's profile before the app has
+    /// verified who is signed in, for example when the user cancels a
+    /// biometric prompt. The app identifies the user itself after sign-in, and
+    /// the anonymousId carried over links the events from before then.
+    static func discardUser() {
+        remove(userIdFile)
+        remove(traitsFile)
     }
 
     /// Sends the events Analytics-iOS queued but never delivered, in the batch
-    /// format it used. Events Segment hasn't accepted stay on disk for the next
+    /// format it used. A batch Segment hasn't accepted is retried in the same
+    /// launch with backoff, as Analytics-iOS did, so events from before the
+    /// upgrade go out once the network is back without restarting the app.
+    /// Events still undelivered after `maxRetries` stay on disk for the next
     /// launch. Segment drops duplicates by messageId if a batch is sent twice.
     static func flushQueue(writeKey: String) {
         guard let events = read(queueFile) as? [[String: Any]] else {
             return
         }
-        send(events, writeKey: writeKey)
+        send(events, writeKey: writeKey, retries: 0)
     }
 
-    private static func send(_ events: [[String: Any]], writeKey: String) {
+    private static func retryDelay(after retries: Int) -> TimeInterval {
+        min(firstRetryDelay * pow(2, Double(retries)), maxRetryDelay)
+    }
+
+    private static func send(_ events: [[String: Any]], writeKey: String, retries: Int) {
         guard !events.isEmpty, let batchURL = batchURL else {
             remove(queueFile)
             return
@@ -97,7 +108,7 @@ enum LegacyStorage {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else {
             // Analytics-iOS also dropped a batch it could not serialise.
             write(rest)
-            send(rest, writeKey: writeKey)
+            send(rest, writeKey: writeKey, retries: retries)
             return
         }
 
@@ -115,10 +126,17 @@ enum LegacyStorage {
             let retry = error != nil || (300..<400).contains(status) || status == 429 || status >= 500
             if retry {
                 LegacyStorage.write(events)
+                guard retries < LegacyStorage.maxRetries else {
+                    return
+                }
+                let delay = LegacyStorage.retryDelay(after: retries)
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {
+                    LegacyStorage.send(events, writeKey: writeKey, retries: retries + 1)
+                }
                 return
             }
             LegacyStorage.write(rest)
-            LegacyStorage.send(rest, writeKey: writeKey)
+            LegacyStorage.send(rest, writeKey: writeKey, retries: 0)
         }.resume()
     }
 }
