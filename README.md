@@ -26,7 +26,7 @@ npx cap sync
 
 From 9.0.0 the iOS side uses [Analytics-Swift](https://github.com/segmentio/analytics-swift) and ships as a Swift package only. Analytics-Swift is not published to CocoaPods, so the app must install its Capacitor plugins with Swift Package Manager. Apps still on CocoaPods should stay on 8.x.x, where `npx cap sync` would otherwise fail with no podspec found.
 
-On the first launch after upgrading from 8.x.x, the plugin keeps the anonymousId, userId and traits that Analytics-iOS stored, and sends any events Analytics-iOS had queued but not delivered.
+On the first launch after upgrading from 8.x.x, the plugin keeps the anonymousId that Analytics-iOS stored and sends any events Analytics-iOS had queued but not delivered, retrying them with backoff while the app runs. It does not carry over the userId and traits: call `identify` again once the app has verified who is signed in.
 
 Differences from 8.x.x on iOS:
 
